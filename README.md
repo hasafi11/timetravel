@@ -4,7 +4,9 @@ Et musikkspill for spillkvelden. Hør en låt og plasser den på riktig sted i t
 
 ## Spill
 
-Åpne `index.html` i en nettleser. Ingen installasjon, men lydklippene krever internett.
+**[Spill Timetravel i nettleseren](https://hasafi11.github.io/timetravel/)**
+
+Ingen installasjon, men lydklippene krever internett. Du kan også laste ned `index.html` og åpne den lokalt.
 
 - 2–10 spillere eller lag på én felles skjerm
 - 546 låter, med filter for tiår, norsk, MGP/Eurovision og jul
