@@ -100,9 +100,10 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:.92em;color:var(--m
 .tcard.ghost{background:var(--acc);border-color:var(--acc);color:var(--on);justify-content:center;font-size:2.4em;font-weight:800;cursor:pointer}
 @keyframes pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.08)}100%{transform:scale(1)}}
 @keyframes shake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
-.gap{width:34px;min-height:150px;border-radius:12px;border:2px dashed var(--line);color:var(--mute);font-size:1.4em;font-weight:700;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;transition:.12s}
+.gap{width:34px;min-height:150px;border-radius:12px;border:2px dashed var(--line);color:var(--mute);font-size:1.4em;font-weight:700;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;flex:none;transition:background-color .12s,border-color .12s,color .12s}
 .gap.on{border-color:var(--mute);color:var(--ink)}
-.gap.on:hover{width:52px;background:var(--acc);border-color:var(--acc);color:var(--on)}
+/* Ikke endre størrelse på hover: da kan luka hoppe til neste rad og flakke under musa */
+.gap.on:hover{background:var(--acc);border-color:var(--acc);color:var(--on)}
 .gap.off{border-color:transparent;color:transparent;width:10px;pointer-events:none}
 .gap.chal{border-style:solid;width:52px}
 .gap.right{border-color:var(--paper);color:var(--pink);background:var(--paper);border-style:solid}
