@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Timetravel</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700;800&display=swap" media="print" onload="this.media='all'">
 <style>
 /* Tre farger, 60/30/10:
    60 % petroleum (flater), 30 % papir (kort og tekst), 10 % korall (det du skal trykke på).
@@ -74,6 +74,7 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:.92em;color:var(--m
   background:repeating-radial-gradient(circle,#0a242a 0 2px,#12333a 2px 4px);box-shadow:0 0 0 4px var(--deep);display:grid;place-items:center}
 .disc::after{content:"";position:absolute;width:34%;height:34%;border-radius:50%;background:var(--paper)}
 .disc.spin{animation:spin 2.4s linear infinite}
+.disc.spin .playbtn{animation:spin 2.4s linear infinite reverse}   /* pausetegnet står rett */
 @keyframes spin{to{transform:rotate(360deg)}}
 .playbtn{position:relative;z-index:2;width:56px;height:56px;border-radius:50%;background:var(--acc);color:var(--on);font-size:22px;display:grid;place-items:center}
 .audiocol{display:flex;flex-direction:column;gap:8px;min-width:220px}
@@ -146,6 +147,7 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:.92em;color:var(--m
 .rules .coin{box-shadow:inset 0 0 0 .13em currentColor,inset 0 0 0 .22em var(--paper)}
 .modal{position:fixed;inset:0;background:#000b;display:grid;place-items:center;z-index:50;padding:16px}
 .modal .panel{max-width:520px;width:100%;text-align:center;max-height:92vh;overflow:auto}
+.modal .panel:focus{outline:none}
 .modal .panel.rules{max-width:680px;text-align:left}
 h1{font-size:clamp(28px,3vw,46px);font-weight:800;line-height:1.1;margin:0}
 .cont{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:28px}
@@ -1225,7 +1227,7 @@ function songPool(cfg){
 let S=null;            // aktivt spill
 let saved=store.get(SAVE_KEY);
 if(saved && (!saved.players || !Array.isArray(saved.deck) || ![...saved.deck,saved.card,...saved.players.flatMap(p=>p.tl)].every(i=>i==null||exists(i)))) saved=null;
-const ui={page:'home',more:false,paused:false,confirmNew:false,loading:false,audioErr:'',netErr:false,challenger:null,playing:false,modal:null,confirmQuit:false,undo:null,tEnd:null,tStarted:false,tLeft:null,lastTick:null,shown:''};
+const ui={page:'home',more:false,paused:false,confirmNew:false,wantTimer:false,back:null,loading:false,audioErr:'',netErr:false,challenger:null,playing:false,modal:null,confirmQuit:false,undo:null,tEnd:null,tStarted:false,tLeft:null,lastTick:null,shown:''};
 function save(){ if(S) store.set(SAVE_KEY,S); }
 function saveSetup(){ store.set(SETUP_KEY,setup); }
 
@@ -1365,6 +1367,7 @@ async function loadAudio(fresh){
     }
     if(r.error){ ui.loading=false; ui.netErr=true;
       ui.audioErr='Får ikke kontakt med musikktjenesten. Sjekk internett og trykk «Prøv igjen», eller bruk DJ-knappen.'; render(); return; }
+    if(S.locked){ ui.loading=false; ui.audioErr='Fant ikke lydklipp. Bruk DJ-knappen.'; render(); return; }   // aldri bytt kort etter at svaret er låst
     // fant ikke lydklipp for denne låten: trekk en ny i stillhet
     tries++;
     if(tries>=6||S.deck.length===0){ ui.loading=false;
@@ -1397,12 +1400,14 @@ function togglePlay(){
 }
 
 /* ---------------- nedtelling ---------------- */
+function pauseTimer(){ if(ui.tEnd!=null){ stopTimer(); ui.paused=true; } }
 function startTimer(){
   if(!S||S.phase!=='turn'||!S.ready||S.locked||!S.settings.timer||ui.tStarted) return;
+  if(ui.modal||ui.confirmQuit){ ui.wantTimer=true; return; }   // starter når vinduet lukkes
   ui.tStarted=true; ui.tEnd=Date.now()+S.settings.timer*1000; ui.lastTick=null; updateTimerUI();
 }
 function stopTimer(){ ui.tLeft=ui.tEnd!=null?Math.max(1000,ui.tEnd-Date.now()):null; ui.tEnd=null; updateTimerUI(); }
-function resetTimer(){ ui.tEnd=null; ui.tLeft=null; ui.tStarted=false; ui.lastTick=null; }
+function resetTimer(){ ui.paused=false; ui.wantTimer=false; ui.tEnd=null; ui.tLeft=null; ui.tStarted=false; ui.lastTick=null; }
 function updateTimerUI(){
   const el=document.getElementById('timer'); if(!el) return;
   if(!S||!S.settings.timer){ el.style.display='none'; return; }
@@ -1451,7 +1456,7 @@ function drawCard(ready){      // ready: samme spiller fortsetter, uten «Klar?�
   ui.challenger=null; save(); if(!ready) prewarm(); loadAudio();
 }
 function swapSong(){
-  if(S.phase!=='turn'||S.locked||!S.ready) return;
+  if(S.phase!=='turn'||S.locked||!S.ready||!S.deck.length) return;
   markUsed(S.card); drawCard(true);
 }
 function goReady(){ if(!S||S.phase!=='turn'||S.ready) return; S.ready=true; save(); loadAudio(); }
@@ -1461,7 +1466,7 @@ function eligibleChallengers(){
   return S.players.map((p,i)=>i).filter(i=>i!==S.cur && S.players[i].tokens>0);
 }
 function validGuess(){ const g=+S.guess; return (isSong(S.card)?/^\d{4}$/:/^\d{2,4}$/).test(String(S.guess).trim()) && g>=1 && g<=2100; }
-function canLock(){ return S.slot!=null && (S.players[S.cur].level!=='ekspert'||validGuess()); }
+function canLock(){ return S.slot!=null && !ui.loading && (S.players[S.cur].level!=='ekspert'||validGuess()); }
 function lock(){
   if(!canLock()) return;
   S.locked=true; stopTimer(); save();
@@ -1563,13 +1568,24 @@ document.addEventListener('fullscreenchange',()=>render());
 
 /* ---------------- visning ---------------- */
 const app=document.getElementById('app');
+function focusKey(e){          // finner igjen samme element etter ny tegning
+  if(!e||!app.contains(e)||!e.matches(':focus-visible')) return null;
+  if(e.id) return '#'+e.id;
+  const k=['pi','pl','s','a'].find(n=>e.dataset[n]!=null); if(!k) return null;
+  return `[data-${k}="${e.dataset[k]}"]`+(k==='a'&&e.dataset.i!=null?`[data-i="${e.dataset.i}"]`:'');
+}
 function render(){
+  const act=document.activeElement, fk=focusKey(act), caret=fk&&act.tagName==='INPUT'?act.selectionStart:null;
   if(!S){ app.innerHTML=ui.page==='setup'?setupView():homeView(); }
   else if(S.phase==='end'){ app.innerHTML=endView(); }
   else { app.innerHTML=gameView(); }
   app.insertAdjacentHTML('beforeend',modalView());
   const shown=S&&S.phase==='reveal'?S.turns+'|'+S.result.pending+'|'+S.result.named:'';
   app.classList.toggle('still',!!shown&&shown===ui.shown); ui.shown=shown;
+  const mo=app.querySelector('.modal');
+  if(mo){ [...app.children].forEach(c=>{ if(c!==mo) c.inert=true; }); if(fk&&!ui.back) ui.back=fk; const pn=mo.querySelector('.panel'); pn.tabIndex=-1; pn.focus({preventScroll:true}); }
+  else { const e=(fk||ui.back)&&app.querySelector(fk||ui.back); ui.back=null;
+    if(e){ e.focus({preventScroll:true}); if(caret!=null) try{e.setSelectionRange(caret,caret)}catch(x){} } }
   updateAudioUI(); updateTimerUI();
   const b=document.getElementById('abar'); if(b&&audio.duration) b.style.width=(audio.currentTime/audio.duration*100)+'%';
 }
@@ -1760,7 +1776,7 @@ function gameView(){
   const timerEl=S.settings.timer?`<div id="timer" class="timer idle">${S.settings.timer}</div>`:'';
   let audioBlock='';
   const waiting=S.phase==='turn'&&!S.ready;
-  const swapBtn=!S.locked?`<button class="btn alt small" data-a="swap" title="Kortet passer ikke, eller alle kan svaret">${isSong(S.card)?'Ny låt':'Nytt kort'}</button>`:'';
+  const swapBtn=!S.locked&&S.deck.length?`<button class="btn alt small" data-a="swap" title="Kortet passer ikke, eller alle kan svaret">${isSong(S.card)?'Ny låt':'Nytt kort'}</button>`:'';
   if(waiting) audioBlock='';
   else if(!isSong(S.card)) audioBlock=S.phase==='turn'?`<div class="player-box">${timerEl}${swapBtn}</div>`:'';
   else if(S.phase==='turn'){
@@ -1794,7 +1810,7 @@ function gameView(){
       actions=`<div class="actions">
         ${ek?`<div class="guess"><b>Ditt årstall:</b><input id="guess" inputmode="numeric" maxlength="4" placeholder="ÅÅÅÅ" value="${esc(S.guess)}"></div>`:''}
         ${S.slot==null?`<span class="hint">Trykk på en <b>+</b>-luke for å plassere kortet i tidslinja.</span>`:
-          `<button class="btn big" id="lockbtn" data-a="lock" ${canLock()?'':'disabled'}>${elig.length?'Lås svar':'Lås og avslør!'}</button><span class="hint">${ek&&!validGuess()?'Skriv inn årstall for å låse. ':''}Trykk på ? for å flytte.</span>`}
+          `<button class="btn big" id="lockbtn" data-a="lock" ${canLock()?'':'disabled'}>${elig.length?'Lås svar':'Lås og avslør!'}</button><span class="hint">${ui.loading?'Vent til låten er hentet. ':ek&&!validGuess()?'Skriv inn årstall for å låse. ':''}Trykk på ? for å flytte.</span>`}
       </div>`;
     }else{
       actions=`${ek?`<div class="hint" style="margin-top:14px">Årstall-gjett: <b>${esc(S.guess)}</b></div>`:''}
@@ -1894,7 +1910,8 @@ function modalView(){
 function closeModal(){
   const wasDj=ui.modal==='dj'; ui.modal=null; ui.confirmQuit=false; ui.confirmNew=false;
   if(ui.paused){ ui.paused=false; if(S&&S.phase==='turn'&&!S.locked&&ui.tLeft!=null){ ui.tEnd=Date.now()+ui.tLeft; ui.tLeft=null; } }
-  render(); if(wasDj) startTimer();
+  const want=wasDj||ui.wantTimer; ui.wantTimer=false;
+  render(); if(want) startTimer();
 }
 app.addEventListener('click',e=>{
   const el=e.target.closest('[data-a]'); if(!el||el.disabled) return;
@@ -1914,7 +1931,7 @@ app.addEventListener('click',e=>{
     case 'start': if(!startState().ok) break; if(hasSaved()){ ui.confirmNew=true; render(); break; } saved=null; startGame(); break;
     case 'startNew': ui.confirmNew=false; saved=null; startGame(); break;
     case 'ready': goReady(); break;
-    case 'rules': ui.modal='rules'; if(ui.tEnd!=null){ stopTimer(); ui.paused=true; } render(); break;
+    case 'rules': ui.modal='rules'; pauseTimer(); render(); break;
     case 'resume': S=saved; saved=null; ui.challenger=null; ui.undo=null; resetTimer();
       S.players.forEach((p,k)=>{p.color=COLORS[k%COLORS.length]});
       if(!S.settings.timer) S.settings.timer=0;
@@ -1938,9 +1955,9 @@ app.addEventListener('click',e=>{
     case 'award': award(); break;
     case 'undo': undo(); break;
     case 'next': next(); break;
-    case 'quitAsk': ui.confirmQuit=true; render(); break;
+    case 'quitAsk': ui.confirmQuit=true; pauseTimer(); render(); break;
     case 'quit': quit(); break;
-    case 'again': setup.mode=S.mode||setup.mode; store.del(SAVE_KEY); S=null; ui.page='setup'; if(startState().ok) startGame(); else render(); break;
+    case 'again': setup.mode=S.mode||setup.mode; Object.assign(setup,S.settings,{players:S.players.map(p=>({name:p.name,level:p.level}))}); saveSetup(); store.del(SAVE_KEY); S=null; ui.page='setup'; if(startState().ok) startGame(); else render(); break;
     case 'toHome': store.del(SAVE_KEY); saved=null; S=null; ui.page='home'; render(); window.scrollTo(0,0); break;
   }
 });
